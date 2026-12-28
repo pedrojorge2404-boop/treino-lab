@@ -302,3 +302,9 @@ h1:focus { outline: none; }
 .legend { list-style: none; margin: 0; padding: 0; position: absolute; right: 0; top: 34%; display: grid; gap: 10px; font-size: 13.5px; color: var(--tx2); }
 .legend li { white-space: nowrap; }
 @media (max-width: 1100px) { .s-body { display: flex; flex-direction: column; } .s-body .fig { height: auto; flex: 1; min-height: 0; } .legend { position: static; order: -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 8px 6px 12px; } }
+/* period */
+.per { background: none; border: 1px solid var(--line2); border-radius: 999px; min-height: 44px; padding: 6px 16px; font-size: 14px; color: var(--tx2); margin: 10px 0 6px; } .per b { color: var(--tx); font-weight: 650; }
+.lift-a .per { margin: 6px 0 0; }
+.dates { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 8px; } .dates label { display: grid; gap: 4px; font-size: 14px; color: var(--tx2); flex: 1 1 150px; }
+.dates input { font: inherit; font-size: 16px; min-height: 46px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); color: var(--tx); color-scheme: dark; width: 100%; min-width: 0; box-sizing: border-box; }
+#p-err { margin: 8px 0 0; } #p-err:empty { display: none; }

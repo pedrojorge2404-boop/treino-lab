@@ -56,4 +56,11 @@ const real = log([{ id: 'smith', sets: [[[20, 10, 'warmup'], [50, 11], [45, 10],
 ok(rs.work.map(s => H.setText(s, 'kg')).join(' | ') === '50 kg × 11 | 45 kg × 10 | 41.25 kg × 12 (drop set)', 'sets as logged'); ok(H.volume(rs, real) === 1495, 'volume without the warm-up');
 ok(H.volumeChart(real, 'kg', 390).points[0].y === 1495 && H.setText({ w: 0, r: 9 }, 'kg') === '9 reps', 'volume chart, and sets with reps only');
 
+// a chosen period: only its sessions, breaks included, and the settings come back as they were
+const raw = TL.normalise(g.workouts, g.templates, now), before = JSON.stringify(TL.CFG), t0 = raw.sessions[0].t, whole = TL.buildPeriod(raw, t0, TL.dayNum(now)), old = TL.buildPeriod(raw, t0, t0 + 60);
+ok(JSON.stringify(TL.CFG) === before && TL.CFG.gapDays === 28, 'period: settings restored'); ok(whole.O.lo != null && whole.exercises.every(e => e.A.status !== 'inactive'), 'period: whole log answered, nothing paused');
+ok(old.exercises.every(e => e.recs.every(r => r.t <= t0 + 60)) && old.exercises[0].A.win.length === old.exercises[0].A.n, 'period: only its sessions, and all of them');
+for (const X of [whole, old, TL.buildPeriod(raw, t0 - 40, t0 - 20), TL.buildPeriod(raw, t0, t0 + 10)]) { const v = H.pastVerdict(X.O); ok(v.h && H.STATUS[v.k] && !/undefined|NaN/.test(v.h + v.p), 'period: copy'); }
+ok(TL.buildPeriod(raw, t0 - 40, t0 - 20).O.reason === 'empty', 'period without workouts');
+
 console.log(`ok: ${n} checks passed`);
