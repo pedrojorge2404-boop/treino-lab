@@ -33,7 +33,8 @@
       ${H.rangeBar(O.lo, O.hi, O.pct, c, axis([O]))}
       <p class="def">Estimated 1-rep max, ${span()}, ${plural(O.n, 'lift')}.</p>
       <p class="mean">${per && O.verdict === 'steady' ? 'There is no clear change in this period.' : MEANING[O.verdict]}${!per && O.daysSince >= 10 ? ` Your last workout was ${O.daysSince} days ago.` : ''}</p>`;
-    return `<div class="s-head"><p class="q">${per ? 'Did I actually get stronger?' : 'Am I actually getting stronger?'}${S.demo ? '<span class="demo-pill">DEMO DATA</span>' : ''}</p>${S.M.sessions.length ? perButton() : ''}<h1 tabindex="-1">${esc(v.h)}</h1>${body}</div>`;
+    const line = S.M.sessions.length ? timeline() : '';
+    return `<div class="s-head"><p class="q">${per ? 'Did I actually get stronger?' : 'Am I actually getting stronger?'}${S.demo ? '<span class="demo-pill">DEMO DATA</span>' : ''}</p>${S.M.sessions.length ? perButton() : ''}<h1 tabindex="-1">${esc(v.h)}</h1>${body}${line}</div>`;
   }
   function action() {
     const a = H.nextAction(S.M, S.unit); if (!a) return '';
@@ -146,6 +147,57 @@
       <p class="err" id="p-err" role="alert"></p>
       <p class="fine">In a period you choose, every session counts, also the ones before and after a break. “Last 10 weeks” is the answer for today: there, a break of more than 4 weeks starts the trend again.</p>`);
   }
+  /** The whole log as a small timeline, with the period on it: drag an end, or the middle to move it. ex: draw that lift's best sets; without it, workouts a week. */
+  function timeline(ex) {
+    const t0 = S.M.sessions[0].t, t1 = S.M.today, len = t1 - t0; if (len < 21) return '';
+    const p = S.period || { from: Math.max(t0, t1 - TL.CFG.windowDays), to: t1 }, X = t => (t - t0) / len * 100, from = Math.max(t0, p.from), to = Math.min(t1, Math.max(p.to, from));
+    let shape = '';
+    if (ex) {
+      const P = ex.recs.filter(r => r.y != null), ys = P.map(r => r.y), lo = Math.min(...ys), h = Math.max(...ys) - lo || 1, segs = [[]];
+      P.forEach((r, i) => { if (i && r.t - P[i - 1].t > TL.CFG.gapDays) segs.push([]); segs[segs.length - 1].push(`${X(r.t).toFixed(2)},${(34 - (r.y - lo) / h * 28).toFixed(1)}`); });
+      shape = segs.map(s => `<polyline points="${s.length > 1 ? s.join(' ') : s[0] + ' ' + s[0]}" fill="none" stroke="#8FB4C4" stroke-width="1.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join('');
+    } else {
+      const n = Math.ceil((len + 1) / 7), wk = Array(n).fill(0); S.M.sessions.forEach(s => { const i = Math.floor((s.t - t0) / 7); if (i < n) wk[i]++; }); const top = Math.max(...wk), w = 700 / len;
+      shape = wk.map((c, i) => c ? `<rect x="${(i * w + w * .12).toFixed(2)}" y="${(38 - c / top * 32).toFixed(1)}" width="${(Math.min(w, 100 - i * w) * .76).toFixed(2)}" height="${(c / top * 32).toFixed(1)}" fill="#4F8398"/>` : '').join('');
+    }
+    const months = window.TLCharts.monthTicks(t0, t1, 6).filter(([t]) => X(t) > 3 && X(t) < 96).map(([t, l]) => `<span style="left:${X(t).toFixed(2)}%">${l}</span>`).join('');
+    const end = (k, t, l) => `<button type="button" class="end" data-end="${k}" role="slider" aria-label="${l} of the period" aria-valuemin="${t0}" aria-valuemax="${t1}" aria-valuenow="${t}" aria-valuetext="${date(t)}" style="left:${X(t).toFixed(2)}%"></button>`;
+    return `<div class="tl" data-t0="${t0}" data-t1="${t1}" data-from="${from}" data-to="${to}"><p class="tl-h"><span>${ex ? 'Whole history of this lift' : 'Workouts a week'} · drag to choose a period</span>${S.period ? '<button type="button" class="lnk" data-span="now">Back to now</button>' : ''}</p>
+      <div class="tl-b"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">${shape}</svg><i class="off" style="left:0;width:${X(from).toFixed(2)}%"></i><i class="off" style="left:${X(to).toFixed(2)}%;right:0"></i><i class="win" style="left:${X(from).toFixed(2)}%;width:${(X(to) - X(from)).toFixed(2)}%"></i>${end('from', from, 'Start')}${end('to', to, 'End')}</div>
+      <div class="tl-m" aria-hidden="true">${months}</div><p class="tl-d" aria-live="polite">${date(from)} to ${date(to)}</p></div>`;
+  }
+  const MIN = 10; let drag = null;
+  /** Moves the ends on the page while dragging; the answer is worked out again when you let go. */
+  function place(el, from, to) {
+    const t0 = +el.dataset.t0, t1 = +el.dataset.t1, X = t => (t - t0) / (t1 - t0) * 100 + '%', [a, b] = el.querySelectorAll('.off'), w = el.querySelector('.win');
+    el.dataset.from = from; el.dataset.to = to; a.style.width = X(from); b.style.left = X(to); w.style.left = X(from); w.style.width = (to - from) / (t1 - t0) * 100 + '%';
+    for (const [k, t] of [['from', from], ['to', to]]) { const e = el.querySelector(`[data-end="${k}"]`); e.style.left = X(t); e.setAttribute('aria-valuenow', t); e.setAttribute('aria-valuetext', date(t)); }
+    el.querySelector('.tl-d').textContent = `${date(from)} to ${date(to)}`;
+  }
+  /** kind: from, to or move. d: days moved since the start values. */
+  function shift(el, kind, from, to, d) {
+    const t0 = +el.dataset.t0, t1 = +el.dataset.t1, lim = (x, a, b) => Math.max(a, Math.min(b, x));
+    if (kind === 'from') from = lim(from + d, t0, to - MIN); else if (kind === 'to') to = lim(to + d, from + MIN, t1); else { d = lim(d, t0 - from, t1 - to); from += d; to += d; }
+    place(el, from, to);
+  }
+  function settle(el, focus) { setPeriod({ from: +el.dataset.from, to: +el.dataset.to }); draw(); if (focus) { const e = $(`.tl [data-end="${focus}"]`); if (e) e.focus({ preventScroll: true }); } }
+  document.addEventListener('pointerdown', e => {
+    const box = e.target.closest('.tl-b'); if (!box || e.button) return;
+    const el = box.parentNode, r = box.getBoundingClientRect(), t0 = +el.dataset.t0, len = el.dataset.t1 - t0, px = t => (t - t0) / len * r.width, x = e.clientX - r.left; let from = +el.dataset.from, to = +el.dataset.to;
+    const da = Math.abs(x - px(from)), db = Math.abs(x - px(to)), near = Math.min(da, db) <= 22, kind = near ? (da < db || (da === db && x < px(from)) ? 'from' : 'to') : 'move';
+    drag = { el, id: e.pointerId, kind, x: e.clientX, day: len / r.width, from, to, moved: false };
+    if (!near && (x < px(from) || x > px(to))) { shift(el, 'move', from, to, Math.round(x * drag.day + t0 - (from + to) / 2)); drag.from = +el.dataset.from; drag.to = +el.dataset.to; drag.moved = true; }
+    try { box.setPointerCapture(e.pointerId); } catch (x) { }
+    el.classList.add('on');
+  });
+  document.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const d = Math.round((e.clientX - drag.x) * drag.day); if (d || drag.moved) { drag.moved = true; shift(drag.el, drag.kind, drag.from, drag.to, d); } });
+  const drop = ok => e => { if (!drag || e.pointerId !== drag.id) return; const g = drag; drag = null; g.el.classList.remove('on'); if (ok && g.moved && g.el.isConnected) settle(g.el, g.kind === 'move' ? '' : g.kind); else if (g.el.isConnected) draw(); };
+  document.addEventListener('pointerup', drop(true)); document.addEventListener('pointercancel', drop(false));
+  document.addEventListener('keydown', e => {
+    const k = e.target.dataset && e.target.dataset.end; if (!k) return;
+    const el = e.target.closest('.tl'), d = { ArrowLeft: -7, ArrowDown: -7, ArrowRight: 7, ArrowUp: 7, PageDown: -30, PageUp: 30, Home: -1e6, End: 1e6 }[e.key]; if (!d) return;
+    e.preventDefault(); shift(el, k, +el.dataset.from, +el.dataset.to, d); settle(el, k);
+  });
   function choose(p) { setPeriod(p); close(); scroll.answer = 0; draw(true); }
   function chooseDates() {
     const v = id => { const x = $(id).value; return x ? Date.parse(x + 'T00:00:00Z') / 864e5 : NaN; }, from = v('#p-from'), to = v('#p-to');
@@ -176,14 +228,14 @@
         : [C.time(mark(H.liftChart(ex, u, w))), key('#E6F1F8', kg ? `Best set of each session, estimated 1-rep max in ${u}` : 'Best set of each session, in reps') + (on ? key(st.c, 'Trend', 'ln') + `<span><i class="sq" style="background:${st.c};opacity:.35"></i>95% range of the trend</span>` : '')];
     const facts = [kg && r.y != null ? `Estimated 1-rep max ${H.fW(r.y, u)}` : '', kg ? `Volume ${H.nf(H.toU(H.volume(r, ex), u), 0)} ${u}` : `${H.volume(r, ex)} reps in total`].filter(Boolean).join(' · ');
     return `<div class="chips views" role="group" aria-label="What the chart shows">${VIEWS.map(([k, l]) => `<button type="button" class="chip${S.chart === k ? ' on' : ''}" aria-pressed="${S.chart === k}" data-chart="${k}">${l}</button>`).join('')}</div>
-      ${chart}<div class="keys">${keys}</div>
+      ${chart}<div class="keys">${keys}</div>${timeline(S.M.exercises.find(x => x.id === ex.id))}
       <section class="sess" aria-live="polite"><button type="button" class="icon" data-step="${at - 1}" data-dir="-1" aria-label="Earlier session"${at ? '' : ' disabled'}>‹</button>
         <div><p class="when">${date(r.t)}${at === R.length - 1 ? ` <span>Last session${S.period ? ' in this period' : ''}</span>` : ''}</p><ol>${r.work.map(s => `<li>${esc(H.setText(s, u))}</li>`).join('')}</ol><p class="small dim">${facts}</p></div>
         <button type="button" class="icon" data-step="${at + 1}" data-dir="1" aria-label="Later session"${at < R.length - 1 ? '' : ' disabled'}>›</button></section>`;
   }
   function liftScreen(now) {
     const ex = V().exercises.find(x => x.id === now.id && ORDER.includes(x.A.status));
-    if (!ex) return `<button type="button" class="back" data-go="answer">‹ All lifts</button><div class="dh"><div><h1 tabindex="-1">${esc(now.name)}</h1></div></div><div class="lift-a">${perButton()}<p class="lead">You didn’t do this lift in this period.</p></div>`;
+    if (!ex) return `<button type="button" class="back" data-go="answer">‹ All lifts</button><div class="dh"><div><h1 tabindex="-1">${esc(now.name)}</h1></div></div><div class="lift-a">${perButton()}<p class="lead">You didn’t do this lift in this period.</p>${timeline(now)}</div>`;
     const A = ex.A, on = measured(A), st = STATUS[A.status], kg = ex.unit === 'kg', what = kg ? 'Estimated 1-rep max' : 'Reps', plan = S.period ? null : TL.nextPlan(ex, S.M, S.unit), ax = on ? axis(A.metrics.concat(A)) : 8, P = x => (x + ax) / (2 * ax) * 100;
     const answer = on ? `${est(A, A.status, 'No clear direction yet')}${H.rangeBar(A.lo, A.hi, A.pct, st.c, ax)}
         <p class="def">${what}. Based on ${plural(A.win.length, 'session')} between ${date(A.win[0].t)} and ${date(A.last.t)}.</p>`

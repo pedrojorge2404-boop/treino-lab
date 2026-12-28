@@ -308,3 +308,15 @@ h1:focus { outline: none; }
 .dates { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 8px; } .dates label { display: grid; gap: 4px; font-size: 14px; color: var(--tx2); flex: 1 1 150px; }
 .dates input { font: inherit; font-size: 16px; min-height: 46px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); color: var(--tx); color-scheme: dark; width: 100%; min-width: 0; box-sizing: border-box; }
 #p-err { margin: 8px 0 0; } #p-err:empty { display: none; }
+/* timeline: the period, dragged */
+.tl { margin: 18px 0 4px; user-select: none; -webkit-user-select: none; } .sess { margin-top: 18px; } .keys + .tl { margin-top: -8px; }
+.tl-h, .tl-d { margin: 0; font-size: 13px; color: var(--tx3); } .tl-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 14px; min-height: 24px; } .tl-d { color: var(--tx2); }
+.tl-h .lnk { font-size: 13px; min-height: 44px; margin: -10px 0; }
+.tl-b { position: relative; height: 56px; margin: 6px 0 0; border: 1px solid var(--line); border-radius: 8px; touch-action: pan-y; cursor: grab; } .tl.on .tl-b { cursor: grabbing; }
+.tl-b svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 7px; }
+.tl-b .off { position: absolute; top: 0; bottom: 0; background: rgba(2,6,10,.68); pointer-events: none; }
+.tl-b .win { position: absolute; top: -1px; bottom: -1px; border: 1.5px solid var(--cyan); border-width: 1.5px 0; background: rgba(0,213,255,.09); pointer-events: none; }
+.tl-b .end { position: absolute; top: -4px; bottom: -4px; width: 36px; margin-left: -18px; padding: 0; border: 0; background: none; cursor: ew-resize; touch-action: none; }
+.tl-b .end::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 12px; margin-left: -6px; border-radius: 6px; background: var(--cyan); }
+.tl-b .end::after { content: ''; position: absolute; left: 50%; top: 50%; width: 2px; height: 16px; margin: -8px 0 0 -1px; background: var(--ink); border-radius: 1px; }
+.tl-m { position: relative; height: 18px; font-size: 11.5px; color: var(--tx3); margin-top: 3px; } .tl-m span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
