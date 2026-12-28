@@ -298,3 +298,7 @@ h1:focus { outline: none; }
 .est.guess { font-size: 15px; } .est.guess b { display: block; margin-bottom: 2px; }
 .lift .pct.guess { color: var(--tx3); font-weight: 500; font-size: 16px; }
 .needs { font-size: 14.5px; color: var(--tx2); max-width: 560px; margin-top: 18px; padding-left: 12px; border-left: 2px solid var(--cyan); }
+/* answer: what the colours mean, beside the figure */
+.legend { list-style: none; margin: 0; padding: 0; position: absolute; right: 0; top: 34%; display: grid; gap: 10px; font-size: 13.5px; color: var(--tx2); }
+.legend li { white-space: nowrap; }
+@media (max-width: 1100px) { .s-body { display: flex; flex-direction: column; } .s-body .fig { height: auto; flex: 1; min-height: 0; } .legend { position: static; order: -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 8px 6px 12px; } }

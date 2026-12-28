@@ -41,9 +41,11 @@
   function figure(T) {
     const fills = {}, by = {}; for (const m in MUSCLE) { const k = T[m] ? T[m].status : 'none'; if (T[m]) fills[m] = STATUS[k].c; (by[k] = by[k] || []).push(m); }
     const btn = m => `<button type="button" data-muscle="${m}">${MUSCLE[m]}</button>`;
+    const here = new Set(F.side(S.view).map(m => T[m] ? T[m].status : 'none')), name = k => k === 'none' ? 'Not enough data' : STATUS[k].label;
+    const legend = !S.M.exercises.length ? '' : `<ul class="legend" aria-label="What the colours mean">${ORDER.concat('none').filter(k => here.has(k)).map(k => `<li>${k === 'none' ? '<i class="dot" style="background:#0B7F9C"></i>' : dot(k)}${name(k)}</li>`).join('')}</ul>`;
     return `<section class="s-fig" aria-label="Strength by muscle"><div class="s-lab"><div class="tabs" role="group" aria-label="Side of the figure">${['front', 'back'].map(v => `<button type="button" data-view="${v}" class="${S.view === v ? 'on' : ''}" aria-pressed="${S.view === v}">${v === 'front' ? 'Front' : 'Back'}</button>`).join('')}</div>${S.M.exercises.length ? '<span class="small dim">Tap a muscle</span>' : ''}</div>
-      <div class="s-body">${F.fig(S.view, fills, { pick: 'data-muscle' })}</div>
-      ${!S.M.exercises.length ? '' : `<dl class="mus">${ORDER.concat('none').filter(k => by[k]).map(k => `<div><dt>${dot(k)}${k === 'none' ? 'No answer yet' : STATUS[k].label}</dt><dd>${by[k].map(btn).join('')}</dd></div>`).join('')}</dl>`}</section>`;
+      <div class="s-body">${F.fig(S.view, fills, { pick: 'data-muscle' })}${legend}</div>
+      ${!S.M.exercises.length ? '' : `<dl class="mus">${ORDER.concat('none').filter(k => by[k]).map(k => `<div><dt>${k === 'none' ? '<i class="dot" style="background:#0B7F9C"></i>' : dot(k)}${name(k)}</dt><dd>${by[k].map(btn).join('')}</dd></div>`).join('')}</dl>`}</section>`;
   }
 
   /* ---------- lifts ---------- */
