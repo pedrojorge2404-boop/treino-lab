@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://api.hevyapp.com https://*.workers.dev; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Am I actually getting stronger?</title>
+<meta name="description" content="An honest answer from your Hevy log: which lifts are really going up, which are just noise, and what to do next.">
+<meta name="theme-color" content="#02060A">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <span class="brand"><span class="logo">TREINO<b>.lab</b></span></span>
+  <nav class="bar" aria-label="Screens" hidden>
+    <button type="button" data-go="answer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-5 4 3 8-9"/><path d="M15 6h5v5"/></svg>Answer</button>
+    <button type="button" data-go="next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10"/></svg>Next workout</button>
+  </nav>
+  <div class="top-r"><div class="seg" role="group" aria-label="Weight unit"><button type="button" data-unit="kg">kg</button><button type="button" data-unit="lb">lb</button></div><button type="button" class="icon" data-menu aria-label="Menu" aria-expanded="false">⋯</button></div>
+</header>
+<main id="app"></main>
+<div id="sheet" class="sheet" hidden></div>
+<noscript><p class="center">This app does its sums in your browser, so it needs JavaScript.</p></noscript>
+<script src="js/config.js"></script>
+<script src="js/model.js"></script>
+<script src="js/helpers.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/figure.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/hevy.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

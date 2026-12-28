@@ -1,0 +1,256 @@
+/* State, navigation and drawing of the 4 screens: Connect, Answer, Lift and Next workout. ?demo opens the demo; ?demo&few=N keeps its last N workouts, to see the states without an answer. */
+(function () {
+  'use strict';
+  const TL = window.TLModel, H = window.TLHelpers, F = window.TLFigure, Hevy = window.TLHevy, { esc, STATUS, sg, plural } = H;
+  const $ = s => document.querySelector(s), app = $('#app'), sheet = $('#sheet');
+  const prefs = (() => { try { return JSON.parse(localStorage.getItem('tl_prefs')) || {}; } catch (e) { return {}; } })();
+  const S = { unit: prefs.unit === 'kg' || prefs.unit === 'lb' ? prefs.unit : H.defaultUnit(navigator.language), view: 'front', demo: false, M: null, title: null, say: '', note: '', err: '', busy: false };
+  const MUSCLE = { chest: 'Chest', shoulders: 'Shoulders', triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', lats: 'Lats', upper_back: 'Upper back', traps: 'Traps', lower_back: 'Lower back', abdominals: 'Abs', quadriceps: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes', adductors: 'Adductors', abductors: 'Abductors', calves: 'Calves' };
+  const ORDER = ['up', 'down', 'steady', 'mixed', 'unclear', 'early', 'inactive'];
+  const measured = A => TL.CLEAR.includes(A.status);
+  const range = x => `95% range ${sg(x.lo)}% to ${sg(x.hi)}%`;
+  const axis = xs => Math.max(8, Math.ceil(Math.max(...xs.flatMap(x => [Math.abs(x.lo), Math.abs(x.hi)]))));
+  const dot = k => `<i class="dot" style="background:${STATUS[k].c}"></i>`;
+
+  /* ---------- answer ---------- */
+  // What the range means. The estimate, its range and the definition are written out beside the bar.
+  const MEANING = {
+    yes: 'The whole range is above zero.',
+    no: 'The whole range is below zero.',
+    steady: 'There is no clear change. A slow gain, around 1% a month, could still be hiding in that range.',
+    mixed: 'Your best sets and your average sets don’t agree yet.',
+    unclear: 'The range includes zero, so this could be noise.'
+  };
+  function head(O) {
+    const v = H.verdict(O), c = STATUS[v.k].c;
+    const body = O.lo == null ? `<p class="lead">${v.p}</p>` : `
+      <p class="est"><b style="color:${c}">${sg(O.pct)}% a month</b> <span>${range(O)}</span></p>
+      ${H.rangeBar(O.lo, O.hi, O.pct, c, axis([O]))}
+      <p class="def">Estimated 1-rep max, last 10 weeks of each lift, ${plural(O.n, 'lift')}.</p>
+      <p class="mean">${MEANING[O.verdict]}${O.daysSince >= 10 ? ` Your last workout was ${O.daysSince} days ago.` : ''}</p>`;
+    return `<div class="s-head"><p class="q">Am I actually getting stronger?${S.demo ? '<span class="demo-pill">DEMO DATA</span>' : ''}</p><h1 tabindex="-1">${esc(v.h)}</h1>${body}</div>`;
+  }
+  function action() {
+    const a = H.nextAction(S.M, S.unit); if (!a) return '';
+    return `<section class="s-go" aria-labelledby="go-t"><p class="kicker">Do this next</p><h2 id="go-t">${esc(a.title)}</h2><p>${esc(a.why)}</p>
+      <button type="button" class="btn pri" data-lift="${esc(a.ex.id)}">See this lift</button><p class="fine">Suggestion from your log, not coaching or medical advice.</p></section>`;
+  }
+  function figure(T) {
+    const fills = {}, by = {}; for (const m in MUSCLE) { const k = T[m] ? T[m].status : 'none'; if (T[m]) fills[m] = STATUS[k].c; (by[k] = by[k] || []).push(m); }
+    const btn = m => `<button type="button" data-muscle="${m}">${MUSCLE[m]}</button>`;
+    return `<section class="s-fig" aria-label="Strength by muscle"><div class="s-lab"><div class="tabs" role="group" aria-label="Side of the figure">${['front', 'back'].map(v => `<button type="button" data-view="${v}" class="${S.view === v ? 'on' : ''}" aria-pressed="${S.view === v}">${v === 'front' ? 'Front' : 'Back'}</button>`).join('')}</div>${S.M.exercises.length ? '<span class="small dim">Tap a muscle</span>' : ''}</div>
+      <div class="s-body">${F.fig(S.view, fills, { pick: 'data-muscle' })}</div>
+      ${!S.M.exercises.length ? '' : `<dl class="mus">${ORDER.concat('none').filter(k => by[k]).map(k => `<div><dt>${dot(k)}${k === 'none' ? 'No answer yet' : STATUS[k].label}</dt><dd>${by[k].map(btn).join('')}</dd></div>`).join('')}</dl>`}</section>`;
+  }
+
+  /* ---------- lifts ---------- */
+  /** What a lift without a trend is missing. */
+  function missing(ex) {
+    const A = ex.A;
+    if (A.status === 'inactive') return `Last done ${plural(A.daysSince, 'day')} ago. A new trend needs 4 sessions.`;
+    if (A.need) return `${plural(A.need, 'more session')} and it gets a trend.`;
+    return 'Its sessions are too close together. A trend needs at least 10 days between the first and the last.';
+  }
+  const mini = (A, ax) => { const P = x => (x + ax) / (2 * ax) * 100, c = STATUS[A.status].c; return `<span class="mini" aria-hidden="true"><em></em><i style="left:${P(A.lo)}%;width:${Math.max(3, P(A.hi) - P(A.lo))}%;background:${c}"></i><b style="left:${P(A.pct)}%;background:${c}"></b></span>`; };
+  function row(ex, ax) {
+    const A = ex.A, on = measured(A), note = ex.unit === 'reps' ? ' · reps, not strength' : ex.added ? ' · added weight only' : '';
+    return `<div class="lift${on ? '' : ' off'}"><button type="button" data-lift="${esc(ex.id)}"><span><span class="nm">${esc(ex.name)}</span><span class="mt">${on ? `${sg(A.lo)}% to ${sg(A.hi)}%${note}` : missing(ex)}</span></span>${on ? `${mini(A, ax)}<span class="pct">${sg(A.pct)}%<small>a month</small></span>` : ''}</button></div>`;
+  }
+  function lifts() {
+    const E = S.M.exercises.filter(ex => ORDER.includes(ex.A.status)); if (!E.length) return '';
+    const on = E.filter(ex => measured(ex.A)), ax = on.length ? axis(on.map(ex => ex.A)) : 8;
+    return `<section class="card" aria-labelledby="li-t"><h2 id="li-t">Your lifts</h2>${on.length ? `<p class="sub">Change a month in estimated 1-rep max, over up to 10 weeks. Each bar is the 95% range, from −${ax}% to +${ax}%, with zero in the middle.</p>` : ''}
+      ${ORDER.map(k => [k, E.filter(ex => ex.A.status === k).sort((a, b) => measured(a.A) ? Math.abs(b.A.pct) - Math.abs(a.A.pct) : (a.A.need || 0) - (b.A.need || 0))]).filter(([, a]) => a.length).map(([k, a]) => `<h3 class="group-h">${dot(k)}${STATUS[k].label} <span class="dim">${a.length}</span></h3><div class="lifts">${a.map(ex => row(ex, ax)).join('')}</div>`).join('')}</section>`;
+  }
+
+  /* ---------- sheets ---------- */
+  let from = null;
+  function open(title, html) {
+    from = document.activeElement; sheet.innerHTML = `<div class="sheet-in" role="dialog" aria-modal="true" aria-labelledby="sh-t"><button type="button" class="icon close" data-close aria-label="Close">×</button><h2 id="sh-t" tabindex="-1">${esc(title)}</h2>${html}</div>`;
+    sheet.hidden = false; document.body.style.overflow = 'hidden'; $('#sh-t').focus();
+  }
+  function close() { if (sheet.hidden) return; sheet.hidden = true; sheet.innerHTML = ''; document.body.style.overflow = ''; if (from && from.isConnected) from.focus(); }
+
+  function muscleSheet(m) {
+    const T = TL.muscleTrends(S.M)[m], all = S.M.exercises.filter(ex => ex.hm.p.includes(m)), rest = all.filter(ex => !T || !T.lifts.includes(ex));
+    const top = T ? `<p class="est"><b style="color:${STATUS[T.status].c}">${STATUS[T.status].label}</b> <span>${sg(T.pct)}% a month, ${range(T)}</span></p>${H.rangeBar(T.lo, T.hi, T.pct, STATUS[T.status].c, axis([T]))}<p class="def">Estimated 1-rep max, last 10 weeks of each lift, ${plural(T.lifts.length, 'lift')}.</p>` : `<p>${all.length ? 'None of these lifts has a strength trend yet.' : `No lift in this log has ${MUSCLE[m].toLowerCase()} as its main muscle, so there is nothing to measure.`}</p>`;
+    const list = (h, a) => a.length ? `<h3>${h}</h3>${a.map(ex => row(ex, axis(all.filter(e => measured(e.A)).map(e => e.A).concat({ lo: 0, hi: 0 })))).join('')}` : '';
+    open(MUSCLE[m], top + list(T && T.lifts.length === 1 ? 'The lift that counts' : 'The lifts that count', T ? T.lifts : []) + list('Not counted', rest) + (all.length ? '<p class="fine">A lift counts only for its main muscle, as Hevy’s exercise library lists it.</p>' : ''));
+  }
+  const src = (t, url) => `<a href="${url}" target="_blank" rel="noopener">${t}</a>`;
+  const SIM = [
+    ['No real change, 10 sessions', '“Yes” or “no” by mistake in 3%', '97%'], ['No real change, 20 sessions', 'Steady in 72%, wrong in 2%', '98%'],
+    ['+1% a month, 10 sessions', 'Can’t tell in 83%, yes in 8%', '97%'], ['+1% a month, 20 sessions', 'Steady in 43%, yes in 13%', '98%'],
+    ['+2% a month, 10 sessions', 'Can’t tell in 68%, yes in 28%', '97%'], ['+4% a month, 10 sessions', 'Yes in 87%', '96%'], ['−3% a month, 10 sessions', 'No in 67%', '97%'],
+    ['No real change, only 5 sessions', 'Wrong in 8%', '91%'], ['No real change, very uneven days', 'Wrong in 12%', '88%']
+  ];
+  const how = () => open('How this works and where it can be wrong', `
+    <h3>What is measured</h3>
+    <p><b>Estimated 1-rep max</b>: the most you could probably lift once, worked out from the weight, reps and RPE you logged. It is not a tested max. Warm-ups and drop sets are left out.</p>
+    <p>Each session gives three readings: your best set, the average of your sets, and an average where sets with more volume count more.</p>
+    <p><b>Period:</b> the 10 weeks up to the last session of each lift. A break of more than 4 weeks starts again. A trend needs 4 sessions over at least 10 days.</p>
+    <p><b>95% range:</b> the monthly change that fits your sessions, allowing for good and bad days. We say “yes” or “no” only when the whole range is on one side of zero and at least two of the three readings agree.</p>
+    <p><b>Overall answer:</b> an average of your lifts, where steadier lifts count more. It needs two lifts with external weight.</p>
+    <h3>What Hevy doesn’t know</h3>
+    <p>Sleep, food, injuries, technique and range of motion are not in the log. The app can say what changed, not why.</p>
+    <h3>How often it is wrong</h3>
+    <p>Tested on <b>synthetic data</b>: 600 made-up accounts per row, 6 lifts each. It has not been validated on other people’s real logs.</p>
+    <table class="sim"><thead><tr><th>What was really happening</th><th>What the app said</th><th>Range held the truth</th></tr></thead><tbody>${SIM.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <p>So a slow gain is easy to miss: at a real +1% a month with 20 sessions, the app said “steady” far more often than “yes”.</p>
+    <h3>From studies</h3>
+    <ul>
+      <li><b>1-rep max formula.</b> Epley B (1985), Poundage chart, Boyd Epley Workout. We have not seen the original. We read the formula in Reynolds, Gordon and Robergs (2006). Population not stated there.</li>
+      <li><b>RPE as reps left in the tank.</b> ${src('Zourdos et al. (2016)', 'https://doi.org/10.1519/JSC.0000000000001049')}: 29 people, 15 experienced and 14 new to the squat.</li>
+      <li><b>Strength tests vary from day to day.</b> ${src('Grgic et al. (2020)', 'https://doi.org/10.1186/s40798-020-00260-z')}: a median variation of 4.2% between 1-rep max tests, in 32 studies with 1,595 trained and untrained people. This is context, not where our 5% comes from.</li>
+      <li><b>How fast people gain.</b> ${src('Latella et al. (2020)', 'https://doi.org/10.1519/JSC.0000000000003657')}: 1,897 powerlifters, with large differences between people.</li>
+      <li><b>Gains slow down.</b> ${src('Steele et al. (2022)', 'https://doi.org/10.1080/02701367.2022.2070592')}: 14,690 people doing minimal training, once a week.</li>
+      <li><b>Adding reps is progress too.</b> ${src('Plotkin et al. (2022)', 'https://doi.org/10.7717/peerj.14142')}: 38 trained people aged 18 to 35, 8 weeks, legs only.</li>
+    </ul>
+    <h3>Our choices</h3>
+    <p>These numbers are ours, not from studies:</p>
+    <ul>
+      <li>First sets under <b>60%</b> of the day’s top weight are treated as warm-ups. First sets under <b>90%</b> that lead to a heavier one don’t count for strength.</li>
+      <li>The window is <b>70 days</b>.</li>
+      <li>The three readings weigh <b>25, 25 and 50%</b>.</li>
+      <li>“Steady” means the whole range is within <b>2.5%</b> a month.</li>
+      <li>No lift is trusted to better than <b>0.75</b> points a month, and the overall range is widened <b>1.5</b> times, because your lifts share the same good and bad days.</li>
+      <li>We assume a normal swing of <b>5%</b> between days when a lift is too new for a trend.</li>
+    </ul>`);
+  /* ---------- lift ---------- */
+  const date = t => new Date(t * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const CALL = { up: 'Up', down: 'Down', steady: 'Steady', unclear: 'Can’t tell' };
+  /** What would make the answer better. */
+  const BETTER = {
+    up: 'Nothing is missing for this answer. More sessions will narrow the range.',
+    down: 'Nothing is missing for this answer. Check the range again after a few more sessions.',
+    steady: 'Nothing is missing for this answer, but a slow gain, around 1% a month, could still be hiding in the range.',
+    unclear: 'You have enough sessions, but the range is still too wide. More sessions will narrow it.'
+  };
+  function liftScreen(ex) {
+    const A = ex.A, on = measured(A), st = STATUS[A.status], kg = ex.unit === 'kg', what = kg ? 'Estimated 1-rep max' : 'Reps', plan = TL.nextPlan(ex, S.M, S.unit), ax = on ? axis(A.metrics.concat(A)) : 8, P = x => (x + ax) / (2 * ax) * 100;
+    const answer = on ? `<p class="est"><b style="color:${st.c}">${sg(A.pct)}% a month</b> <span>${range(A)}</span></p>${H.rangeBar(A.lo, A.hi, A.pct, st.c, ax)}
+        <p class="def">${what}. Based on ${plural(A.win.length, 'session')} between ${date(A.win[0].t)} and ${date(A.last.t)}.</p>`
+      : `<p class="lead">${missing(ex)}${A.status === 'early' && A.change != null ? ` So far, the last session is ${sg(A.change)}% versus the first, ${A.beyondNoise ? 'more than' : 'inside'} the normal swing between days.` : ''}</p>`;
+    const bar = x => { const c = STATUS[x.call || A.status].c; return `<div class="tr" aria-hidden="true"><em></em><i style="left:${P(x.lo)}%;width:${Math.max(1.5, P(x.hi) - P(x.lo))}%;background:${c}"></i><b style="left:${P(x.pct)}%;background:${c}"></b></div>`; };
+    const three = !on ? '' : `<section class="card"><h2>Three readings of the same sessions</h2><p class="sub">Each session is read in three ways. “Up” or “down” needs at least two of them to agree.</p><div class="tri">${A.metrics.map(x => `<div class="t3"><span class="nm">${x.label}</span><span class="v">${sg(x.pct)}% a month</span>${bar(x)}<span class="ct">${CALL[x.call]}</span><span class="ct">${sg(x.lo)}% to ${sg(x.hi)}%</span></div>`).join('')}</div>${A.single ? '<p class="note">Most sessions have only one set, so the three are the same number.</p>' : A.extra ? `<p class="note">Both averages use the first ${plural(A.nSets, 'set')} of each session, so doing an extra set doesn’t look like losing strength.</p>` : ''}</section>`;
+    const target = !plan ? '' : `<section class="card"><h2>Next time</h2><p class="tgt">${esc(H.targetText(plan, S.unit))}</p><p class="why">${esc(plan.why)}</p><button type="button" class="btn pri" data-next="${esc(plan.last.title)}">See the whole workout</button><p class="fine">Suggestion from your log, not coaching or medical advice.</p></section>`;
+    return `<button type="button" class="back" data-go="answer">‹ All lifts</button>
+      <div class="dh"><div><h1 tabindex="-1">${esc(ex.name)}</h1></div>${S.demo ? '<span class="demo-pill">DEMO DATA</span>' : ''}<span class="pill" style="color:${st.c};border-color:${st.c}">${st.label}</span></div>
+      <div class="lift-a">${answer}</div>
+      ${window.TLCharts.time(H.liftChart(ex, S.unit, app.clientWidth - pad()))}
+      <div class="keys"><span><i style="background:#E6F1F8"></i>${kg ? `Best set of each session, estimated 1-rep max in ${S.unit}` : 'Best set of each session, in reps'}</span>${on ? `<span><i class="ln" style="background:${st.c}"></i>Trend</span><span><i class="sq" style="background:${st.c};opacity:.35"></i>95% range of the trend</span>` : ''}</div>
+      <div class="two">${three}<div>${on ? `<section class="card"><h2>What would make this answer better</h2><p class="sub">${A.status !== 'mixed' ? BETTER[A.status] : A.metrics.some(x => x.call === 'up') && A.metrics.some(x => x.call === 'down') ? 'The readings contradict each other: some clearly go up and others clearly go down. More sessions, with a similar number and weight of sets, can settle it.' : 'At least two of the three readings have to show the change clearly, and here they don’t. More sessions can settle it.'}</p></section>` : ''}${target}</div></div>`;
+  }
+  const pad = () => { const c = getComputedStyle(app); return parseFloat(c.paddingLeft) + parseFloat(c.paddingRight); };
+
+  /* ---------- next workout ---------- */
+  const KIND = { up: ['More weight', '#19D3A2'], reps: ['More reps', '#00D5FF'], lower: ['Less weight', '#FF9F5A'], deload: ['Lighter, to recover', '#FF6B5A'], return: ['Coming back', '#9B8CFF'] };
+  const ago = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
+  function nextScreen() {
+    const n = TL.nextWorkout(S.M); if (!n) return `<div class="center"><h1 tabindex="-1">No workouts yet.</h1><p class="muted">Log your first strength workout in Hevy and the targets for the next one show up here.</p></div>`;
+    const opts = S.title && !n.options.includes(S.title) ? n.options.concat(S.title) : n.options, title = opts.includes(S.title) ? S.title : n.guess, W = TL.workoutPlan(S.M, title, S.unit);
+    const lit = [...new Set(W.items.flatMap(it => it.ex.hm.p))].filter(m => MUSCLE[m]), back = lit.filter(m => F.spot(m).view === 'back').length >= Math.max(1, lit.length / 2);
+    const last = p => { // every working set, also when the weight changed from set to set
+      const w = p.last.work.filter(x => x.r > 0 && !x.ramp && x.type !== 'dropset'), kg = x => H.nf(S.unit === 'lb' ? Math.round(H.toU(x.w, 'lb') * 2) / 2 : x.w, 2), same = f => new Set(w.map(f)).size === 1;
+      const reps = same(x => x.r) ? `${w[0].r} × ${plural(w.length, 'set')}` : w.map(x => x.r).join(' / ') + ' reps';
+      return !w.some(x => x.w > 0) ? reps : same(x => x.w) ? `${kg(w[0])} ${S.unit} × ${reps}` : w.map(x => `${kg(x)} × ${x.r}`).join(', ') + ` (${S.unit} × reps)`;
+    };
+    return `<div class="nextw"><div class="n-fig" aria-hidden="true">${F.fig(back ? 'back' : 'front', {}, lit.length ? { lit } : {})}</div><div class="n-list">
+      <p class="q">Next workout${S.demo ? '<span class="demo-pill">DEMO DATA</span>' : ''}</p><h1 class="huge" tabindex="-1">${esc(title)}</h1>
+      <p class="why">${title === n.guess ? 'Of the workouts from your last 4 weeks, the one you haven’t done for longest.' : `Your choice. The suggestion was ${esc(n.guess)}.`}</p>
+      ${opts.length > 1 ? `<div class="chips" role="group" aria-label="Choose a workout">${opts.map(t => `<button type="button" class="chip${t === title ? ' on' : ''}" aria-pressed="${t === title}" data-title="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
+      <ol class="steps-v">${W.items.map(it => { const k = KIND[it.plan.kind]; return `<li class="step"><i style="background:${k[1]}"></i><div class="nm"><button type="button" data-lift="${esc(it.ex.id)}">${esc(it.name)}</button><span style="color:${k[1]}">${k[0]}</span></div><div class="tgt">${esc(H.targetText(it.plan, S.unit))}</div><p class="why">${esc(it.plan.why)}</p><p class="small dim last">Last time, ${ago(it.plan.days)}: ${esc(last(it.plan))}</p></li>`; }).join('')}</ol>
+      <p class="fine">Suggestion from your log, not coaching or medical advice. It doesn’t know about injuries, tiredness or which weights your gym has.</p></div></div>`;
+  }
+
+  /* ---------- connect ---------- */
+  function connectScreen() {
+    const ready = Hevy.oauthReady();
+    return `<div class="land"><div>${S.err ? `<p class="warn" role="alert">${esc(S.err)}</p>` : ''}<h1 tabindex="-1">Am I actually getting stronger?</h1>
+      <p class="lead">Connect Hevy and get an honest answer: which lifts are really going up, which are just noise, and what to do next.</p>
+      <div class="ctas"><button type="button" class="btn pri" data-connect${ready ? '' : ' disabled'}>Connect Hevy</button><button type="button" class="btn ${ready ? 'sec' : 'pri'}" data-demo>Try the demo</button></div>
+      ${ready ? '' : '<p class="fine">Connecting Hevy isn’t switched on yet. The demo shows the whole app with made-up workouts.</p>'}
+      <p class="fine">Read-only. We ask for your workouts and the exercise library, to estimate your strength trend. They go from Hevy to this browser and nowhere else. A small service handles the sign-in and never sees your workouts. <a href="privacy.html">Privacy</a></p></div>
+      <div class="land-fig">${F.fig('front', {})}</div></div>`;
+  }
+  const waitScreen = () => S.err ? `<div class="center"><h1 tabindex="-1">Couldn’t load your workouts</h1><p class="err" role="alert">${esc(S.err)}</p><div class="ctas mid"><button type="button" class="btn pri" data-retry>Try again</button><button type="button" class="btn sec" data-demo>Try the demo</button></div></div>`
+    : `<div class="center"><div class="spin"></div><h1 tabindex="-1">Reading your log</h1><p class="muted" id="say" role="status">${esc(S.say || 'Loading workouts…')}</p></div>`;
+
+  /* ---------- navigation: #answer, #next, #lift-<id> ---------- */
+  const go = h => { if (location.hash.slice(1) === h) draw(true); else location.hash = h; };
+  const scroll = {}; let shown = '';
+  function route() {
+    const h = location.hash.slice(1); if (!S.M) return S.busy ? 'wait' : 'connect';
+    let id = null; if (h.startsWith('lift-')) try { id = decodeURIComponent(h.slice(5)); } catch (e) { }
+    const ex = id != null && S.M.exercises.find(x => x.id === id && ORDER.includes(x.A.status)); return ex ? { ex } : h === 'next' ? 'next' : 'answer';
+  }
+  function draw(moved) {
+    const r = route(), name = r.ex ? 'lift-' + r.ex.id : r;
+    if (!moved) scroll[shown] = window.scrollY;
+    document.querySelectorAll('.seg [data-unit]').forEach(b => { const on = b.dataset.unit === S.unit; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    $('.bar').hidden = $('.seg').hidden = !S.M; document.querySelectorAll('.bar button').forEach(b => { const on = b.dataset.go === (r.ex ? 'answer' : r); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    const body = r === 'connect' ? connectScreen() : r === 'wait' ? waitScreen() : r === 'next' ? nextScreen() : r.ex ? liftScreen(r.ex)
+      : `<div class="scan">${head(TL.overall(S.M))}${action()}${figure(TL.muscleTrends(S.M))}</div>${lifts()}<p><button type="button" class="lnk" data-how>How this works and where it can be wrong</button></p>`;
+    app.innerHTML = (S.note && S.M ? `<p class="warn" role="status">${esc(S.note)}</p>` : '') + body + '<footer class="f">Independent project, not affiliated with Hevy.</footer>';
+    const hits = app.querySelector('.hits'); if (hits) hits.setAttribute('aria-hidden', 'true'); // the names under the figure do the same for keyboards and screen readers
+    if (moved) { window.scrollTo(0, name === 'answer' ? scroll.answer || 0 : 0); const t = app.querySelector('h1'); if (t && shown) t.focus({ preventScroll: true }); }
+    shown = name;
+  }
+
+  /* ---------- data ---------- */
+  const use = d => { S.M = TL.build(TL.normalise(d.workouts, d.templates, Date.now())); };
+  const keep = on => { try { on ? sessionStorage.setItem('tl_demo', '1') : sessionStorage.removeItem('tl_demo'); } catch (e) { } };
+  function demo() {
+    const q = new URLSearchParams(location.search), g = window.TLDemo.generate(Date.now()), few = q.has('few') ? Math.max(0, parseInt(q.get('few'), 10) || 0) : null;
+    S.demo = true; S.err = S.note = ''; S.title = null; keep(true); use({ workouts: few == null ? g.workouts : few ? g.workouts.slice(-few) : [], templates: g.templates }); draw(true);
+  }
+  function leave(err) { S.M = null; S.demo = S.busy = false; S.note = ''; S.err = err || ''; S.title = null; keep(false); scroll.answer = 0; history.replaceState(null, '', location.pathname + location.search.replace(/^\?demo.*/, '')); draw(true); }
+  /** The saved answer first, then what changed in Hevy. */
+  async function load() {
+    const c = Hevy.cached(); S.demo = false; S.err = S.note = ''; S.busy = true; keep(false); if (c) use(c); draw(true);
+    try { const d = await Hevy.sync(t => { S.say = t; const el = $('#say'); if (el) el.textContent = t; }); if (S.demo || !Hevy.connected()) return; S.busy = false; use(d); draw(); }
+    catch (e) {
+      if (S.demo) return;
+      if (e.auth) { Hevy.disconnect(true); return leave('Your Hevy sign-in has ended. Please connect again.'); }
+      if (c) { S.busy = false; S.note = 'Couldn’t update. Showing your last sync.'; } else S.err = 'The connection failed. What was already loaded is kept, so it carries on from there.';
+      draw();
+    }
+  }
+
+  /* ---------- events ---------- */
+  function menu() {
+    const m = $('.menu'); if (m) { m.remove(); $('[data-menu]').setAttribute('aria-expanded', 'false'); return; }
+    $('.top-r').insertAdjacentHTML('beforeend', `<div class="menu"><button type="button" data-how>How this works</button><a href="privacy.html">Privacy</a>${S.M && S.demo ? '<button type="button" data-leave>Leave the demo</button>' : S.M ? '<button type="button" class="danger" data-off>Disconnect &amp; delete local data</button>' : ''}</div>`); $('[data-menu]').setAttribute('aria-expanded', 'true');
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button,[data-muscle]'), d = b ? b.dataset : {}; if ('menu' in d) return menu(); if ($('.menu')) menu();
+    if (!b) { if (e.target === sheet) close(); return; }
+    if (d.unit) { S.unit = d.unit; try { localStorage.setItem('tl_prefs', JSON.stringify({ ...prefs, unit: S.unit })); } catch (x) { } if (S.M) draw(); }
+    else if (d.view) { S.view = d.view; draw(); $(`[data-view="${d.view}"]`).focus({ preventScroll: true }); }
+    else if (d.muscle) muscleSheet(d.muscle);
+    else if (d.lift) { close(); scroll.answer = shown === 'answer' ? window.scrollY : scroll.answer; go('lift-' + encodeURIComponent(d.lift)); }
+    else if (d.next) { S.title = d.next; go('next'); }
+    else if (d.title) { S.title = d.title; draw(); const c = [...document.querySelectorAll('[data-title]')].find(x => x.dataset.title === d.title); if (c) c.focus({ preventScroll: true }); }
+    else if (d.go) { if (d.go === shown) scroll.answer = 0; if (d.go === 'next') S.title = null; go(d.go); }
+    else if ('demo' in d) demo(); else if ('connect' in d) Hevy.connect(); else if ('retry' in d) load();
+    else if ('leave' in d) leave(); else if ('off' in d) open('Disconnect Hevy?', '<p>This deletes the sign-in and every copy of your workouts from this browser. Your Hevy account isn’t changed.</p><p>To take back the access itself, open your profile settings in Hevy, then Apps and AI plugins.</p><button type="button" class="btn pri" data-offnow>Disconnect and delete</button>');
+    else if ('offnow' in d) { close(); Hevy.disconnect(); leave(); }
+    else if ('how' in d) how(); else if ('close' in d) close();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('.menu')) { menu(); return $('[data-menu]').focus(); }
+    if (sheet.hidden) return; if (e.key === 'Escape') return close(); if (e.key !== 'Tab') return;
+    const f = [...sheet.querySelectorAll('button,a[href]')], i = f.indexOf(document.activeElement); // keep the focus inside the sheet
+    if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+  });
+  window.addEventListener('hashchange', () => { close(); draw(true); });
+  let wide = window.innerWidth, timer; window.addEventListener('resize', () => { if (window.innerWidth === wide) return; wide = window.innerWidth; clearTimeout(timer); timer = setTimeout(() => { if (shown.startsWith('lift-')) draw(); }, 150); }); // the chart is drawn at its real width
+
+  (async () => {
+    let back = false; try { back = await Hevy.handleCallback(); } catch (e) { S.err = e.auth || e instanceof TypeError || /Token request|_/.test(e.message) ? 'Hevy sign-in didn’t finish. Please try again.' : e.message; return draw(true); }
+    let was = false; try { was = !!sessionStorage.getItem('tl_demo'); } catch (e) { }
+    if (!back && (new URLSearchParams(location.search).has('demo') || was)) return demo();
+    if (back || Hevy.connected()) return load();
+    draw(true);
+  })();
+})();

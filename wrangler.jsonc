@@ -1,0 +1,14 @@
+// Cloudflare Worker that finishes the Hevy sign-in (worker/token-proxy.js). Nothing here is secret:
+// HEVY_CLIENT_SECRET is typed straight into the Cloudflare dashboard (Settings → Variables and Secrets).
+{
+  "name": "treino-lab",
+  "main": "worker/token-proxy.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false }, // the privacy page promises no logs
+  "vars": {
+    "ALLOWED_ORIGIN": "https://pedrojorge2404-boop.github.io",
+    "HEVY_CLIENT_ID": "" // same public id as js/config.js
+  }
+}
