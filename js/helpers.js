@@ -19,6 +19,14 @@
     return `<div class="rangebar" role="img" aria-label="Estimate ${sg(pct)}% a month, 95% range ${sg(lo)}% to ${sg(hi)}%"><div class="axis"></div><div class="zero" style="left:50%"></div><div class="band" style="left:${P(lo)}%;width:${Math.max(1.5, P(hi) - P(lo))}%;background:${c}"></div><div class="dot" style="left:${P(pct)}%;background:${c};color:${c}"></div></div><div class="rb-l"><span>−${ax}%/mo</span><span>0</span><span>+${ax}%/mo</span></div>`;
   }
 
+  /** The answer for a period the user chose, in the past tense. */
+  function pastVerdict(O) {
+    const V = { yes: ['up', 'Yes. You got stronger.'], no: ['down', 'No. Your strength slipped.'], steady: ['steady', 'You held steady.'], mixed: ['mixed', 'Maybe. It isn’t confirmed.'], unclear: ['unclear', 'Can’t tell for this period.'] }[O.verdict];
+    if (V) return { k: V[0], h: V[1], p: '' };
+    return O.reason === 'empty' ? { k: 'early', h: 'No strength workouts in this period.', p: 'Choose other dates.' }
+      : { k: 'early', h: 'Not enough data in this period.', p: O.reason === 'no_weighted' ? 'It has no lifts with external weight.' : `It has ${plural(O.sessions, 'workout')}. An answer needs at least 4 sessions of the same lift, over 10 days or more, on two lifts. Try a longer period.` };
+  }
+
   /** The answer in words: { h: headline, p: explanation (HTML), k: key of STATUS for the colour }. O = TLModel.overall(M) */
   function verdict(O) {
     const over = `Across ${plural(O.n, 'lift')}, over up to 10 weeks of each,`, range = O.lo != null ? `(95% range ${sg(O.lo)}% to ${sg(O.hi)}%)` : '';
@@ -83,6 +91,6 @@
     return o;
   }
 
-  const api = { esc, STATUS, toU, nf, fW, sg, plural, defaultUnit, rangeBar, verdict, targetText, nextAction, liftChart, volumeChart, volume, done, setText, fS };
+  const api = { esc, STATUS, toU, nf, fW, sg, plural, defaultUnit, rangeBar, verdict, pastVerdict, targetText, nextAction, liftChart, volumeChart, volume, done, setText, fS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TLHelpers = api;
 })(typeof window !== 'undefined' ? window : globalThis);

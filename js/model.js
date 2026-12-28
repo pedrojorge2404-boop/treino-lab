@@ -86,7 +86,7 @@
   }
 
   /* ------------------------------------------------------------------ build per-exercise history */
-  const CFG = { maxReps: 15, gapDays: 28, inactiveDays: 42, rpeBase: 8.5, windowDays: 70, steadyBand: 2.5, noise: 5, horizon: 56, formula: 'epley', useRpe: true, dropsets: false };
+  const CFG = { maxReps: 15, gapDays: 28, inactiveDays: 42, rpeBase: 8.5, windowDays: 70, steadyBand: 2.5, seFloor: 0.75, noise: 5, horizon: 56, formula: 'epley', useRpe: true, dropsets: false };
   const DEFAULTS = { ...CFG };
   /** Your settings on top of the defaults. Only known keys, and numbers inside a sane range. */
   const LIMITS = { maxReps: [5, 30], gapDays: [10, 90], inactiveDays: [14, 180], steadyBand: [0.5, 5], horizon: [14, 120] };
@@ -240,7 +240,7 @@
    *  Every metric uses the same lift weights, so the three contributions still add up to the score.
    *  Lifts are not independent (same person, same sleep), so the ranges are widened ×1.5. */
   function poolAll(list) {
-    const one = list.length === 1, se = x => Math.max(0.75, (x.pm != null ? x.pm : 10) / 2), w = list.map(ex => 1 / se(ex.A) ** 2), W = sum(w);
+    const one = list.length === 1, se = x => Math.max(CFG.seFloor, (x.pm != null ? x.pm : 10) / 2), w = list.map(ex => 1 / se(ex.A) ** 2), W = sum(w);
     const blend = get => {
       const xs = list.map(ex => get(ex.A)), pct = sum(xs.map((x, i) => w[i] * x.pct)) / W;
       const pm = one ? xs[0].pm : 1.96 * Math.sqrt(sum(xs.map((x, i) => (w[i] * se(x)) ** 2))) / W * 1.5;
@@ -275,6 +275,17 @@
     const out = {};
     for (const g of Object.keys(HEVY_TO_REGION).filter(k => k !== 'neck')) { const list = M.exercises.filter(ex => ex.unit === 'kg' && !ex.added && CLEAR.includes(ex.A.status) && ex.hm.p.includes(g)); out[g] = list.length ? { ...poolAll(list), lifts: list } : null; }
     return out;
+  }
+
+  /** The same answers for the days from..to (day numbers), chosen by the user: every session in between counts, so a break doesn't restart the trend and nothing is 'paused'.
+   *  Over a longer time the same total change is a smaller one per month, so "steady" gets narrower in proportion, and the floor on a lift's error more slowly (square root). */
+  function buildPeriod(data, from, to) {
+    const keep = { ...CFG }, k = Math.min(1, CFG.windowDays / Math.max(1, to - from));
+    try {
+      Object.assign(CFG, { windowDays: Infinity, gapDays: Infinity, inactiveDays: Infinity, steadyBand: CFG.steadyBand * k, seFloor: CFG.seFloor * Math.sqrt(k) });
+      const M = build({ sessions: data.sessions.filter(s => s.t >= from && s.t <= to), now: data.now });
+      return Object.assign(M, { period: { from, to }, O: overall(M), T: muscleTrends(M) }); // both depend on the settings above
+    } finally { Object.assign(CFG, keep); }
   }
 
   /* ------------------------------------------------------------------ next workout */
@@ -368,6 +379,6 @@
     return { title, from: ss, items, regions: Object.keys(regions) };
   }
 
-  const api = { workSets, muscleTrends, ols, tq, poolAll, trend, call, score, decide, CLEAR, METRICS, mean, sum, clamp, dayNum, e1rm, repsFor, weightFor, configure, DEFAULTS, regionsOf, normalise, build, progress, overall, nextPlan, nextWorkout, workoutPlan, inferStep, repRange, musclesOf, REGIONS, REGION_LABEL, HEVY_TO_REGION, CFG, KG_PER_LB, toUnit, median };
+  const api = { workSets, muscleTrends, ols, tq, poolAll, trend, call, score, decide, CLEAR, METRICS, mean, sum, clamp, dayNum, e1rm, repsFor, weightFor, configure, DEFAULTS, regionsOf, normalise, build, buildPeriod, progress, overall, nextPlan, nextWorkout, workoutPlan, inferStep, repRange, musclesOf, REGIONS, REGION_LABEL, HEVY_TO_REGION, CFG, KG_PER_LB, toUnit, median };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TLModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

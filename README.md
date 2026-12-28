@@ -11,6 +11,8 @@ An honest answer from your [Hevy](https://www.hevyapp.com/) log: which lifts are
 3. **Lift:** the trend, and a chart you can switch between estimated 1-rep max, every set and volume, with the real sets of each session.
 4. **Next workout:** a weight and reps for each lift, with the reason.
 
+You can also choose a period, between any two dates, and see whether you got stronger in it: overall, by muscle and by lift.
+
 When the data isn't enough, the app says so instead of guessing.
 
 ## How it works
