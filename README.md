@@ -8,7 +8,7 @@ An honest answer from your [Hevy](https://www.hevyapp.com/) log: which lifts are
 
 1. **Connect** Hevy with read-only access, or open the demo.
 2. **Answer:** yes, no or can't tell yet, with the % change a month, its 95% range and one thing to do next.
-3. **Lift:** the chart, the trend and what is missing for a better answer.
+3. **Lift:** the trend, and a chart you can switch between estimated 1-rep max, every set and volume, with the real sets of each session.
 4. **Next workout:** a weight and reps for each lift, with the reason.
 
 When the data isn't enough, the app says so instead of guessing.
@@ -37,7 +37,7 @@ Tested on **synthetic** accounts only: 600 per row, 6 lifts, 3 sets, 4% noise pe
 | +4% a month | 10, weekly | "yes" in 87% | 96.3% |
 | −3% a month | 10, weekly | "no" in 67% | 96.8% |
 
-It would rather say "can't tell yet" than be wrong. It has not been validated on other people's real training.
+An answer needs at least 4 sessions of the same lift, over 10 days or more, on two lifts. It would rather say "can't tell yet" than be wrong. It has not been validated on other people's real training.
 
 ## Limits
 
