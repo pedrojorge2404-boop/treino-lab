@@ -4,12 +4,15 @@
   const TL = window.TLModel, H = window.TLHelpers, F = window.TLFigure, Hevy = window.TLHevy, { esc, STATUS, sg, plural } = H;
   const $ = s => document.querySelector(s), app = $('#app'), sheet = $('#sheet');
   const prefs = (() => { try { return JSON.parse(localStorage.getItem('tl_prefs')) || {}; } catch (e) { return {}; } })();
-  const S = { unit: prefs.unit === 'kg' || prefs.unit === 'lb' ? prefs.unit : H.defaultUnit(navigator.language), view: 'front', demo: false, M: null, title: null, say: '', note: '', err: '', busy: false };
+  const S = { unit: prefs.unit === 'kg' || prefs.unit === 'lb' ? prefs.unit : H.defaultUnit(navigator.language), view: 'front', demo: false, M: null, title: null, chart: 'max', pick: null, say: '', note: '', err: '', busy: false };
   const MUSCLE = { chest: 'Chest', shoulders: 'Shoulders', triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', lats: 'Lats', upper_back: 'Upper back', traps: 'Traps', lower_back: 'Lower back', abdominals: 'Abs', quadriceps: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes', adductors: 'Adductors', abductors: 'Abductors', calves: 'Calves' };
   const ORDER = ['up', 'down', 'steady', 'mixed', 'unclear', 'early', 'inactive'];
   const measured = A => TL.CLEAR.includes(A.status);
   const range = x => `95% range ${sg(x.lo)}% to ${sg(x.hi)}%`;
   const axis = xs => Math.max(8, Math.ceil(Math.max(...xs.flatMap(x => [Math.abs(x.lo), Math.abs(x.hi)]))));
+  /** The estimate and its range. Without a clear direction the number steps back: it is only a best guess. */
+  const est = (x, k, says) => k === 'unclear' ? `<p class="est guess">${says ? `<b style="color:${STATUS[k].c}">${says}</b> ` : ''}<span>Best guess ${sg(x.pct)}% a month,</span> <span>${range(x)}</span></p>` : `<p class="est"><b style="color:${STATUS[k].c}">${sg(x.pct)}% a month</b> <span>${range(x)}</span></p>`;
+  const NEEDS = 'An answer needs at least <b>4 sessions of the same lift</b>, over 10 days or more, on <b>two lifts</b>. About 10 weeks of regular training gives a much firmer answer. With less, the app tells you what is missing.';
   const dot = k => `<i class="dot" style="background:${STATUS[k].c}"></i>`;
 
   /* ---------- answer ---------- */
@@ -24,7 +27,7 @@
   function head(O) {
     const v = H.verdict(O), c = STATUS[v.k].c;
     const body = O.lo == null ? `<p class="lead">${v.p}</p>` : `
-      <p class="est"><b style="color:${c}">${sg(O.pct)}% a month</b> <span>${range(O)}</span></p>
+      ${est(O, v.k)}
       ${H.rangeBar(O.lo, O.hi, O.pct, c, axis([O]))}
       <p class="def">Estimated 1-rep max, last 10 weeks of each lift, ${plural(O.n, 'lift')}.</p>
       <p class="mean">${MEANING[O.verdict]}${O.daysSince >= 10 ? ` Your last workout was ${O.daysSince} days ago.` : ''}</p>`;
@@ -51,15 +54,17 @@
     if (A.need) return `${plural(A.need, 'more session')} and it gets a trend.`;
     return 'Its sessions are too close together. A trend needs at least 10 days between the first and the last.';
   }
-  const mini = (A, ax) => { const P = x => (x + ax) / (2 * ax) * 100, c = STATUS[A.status].c; return `<span class="mini" aria-hidden="true"><em></em><i style="left:${P(A.lo)}%;width:${Math.max(3, P(A.hi) - P(A.lo))}%;background:${c}"></i><b style="left:${P(A.pct)}%;background:${c}"></b></span>`; };
+  /** Scale of the bars in a list. One very new lift, with a huge range, must not squash all the others: its bar is cut instead. */
+  const listAxis = As => { const m = As.map(A => Math.max(Math.abs(A.lo), Math.abs(A.hi))); return Math.min(axis(As), Math.max(8, Math.ceil(2 * TL.median(m)))); };
+  const mini = (A, ax) => { const P = x => Math.max(0, Math.min(100, (x + ax) / (2 * ax) * 100)), c = STATUS[A.status].c; return `<span class="mini" aria-hidden="true"><em></em><i style="left:${P(A.lo)}%;width:${Math.max(3, P(A.hi) - P(A.lo))}%;background:${c}"></i><b style="left:${P(A.pct)}%;background:${c}"></b></span>`; };
   function row(ex, ax) {
     const A = ex.A, on = measured(A), note = ex.unit === 'reps' ? ' · reps, not strength' : ex.added ? ' · added weight only' : '';
-    return `<div class="lift${on ? '' : ' off'}"><button type="button" data-lift="${esc(ex.id)}"><span><span class="nm">${esc(ex.name)}</span><span class="mt">${on ? `${sg(A.lo)}% to ${sg(A.hi)}%${note}` : missing(ex)}</span></span>${on ? `${mini(A, ax)}<span class="pct">${sg(A.pct)}%<small>a month</small></span>` : ''}</button></div>`;
+    return `<div class="lift${on ? '' : ' off'}"><button type="button" data-lift="${esc(ex.id)}"><span><span class="nm">${esc(ex.name)}</span><span class="mt">${on ? `${sg(A.lo)}% to ${sg(A.hi)}%${note}` : missing(ex)}</span></span>${on ? `${mini(A, ax)}<span class="pct${A.status === 'unclear' ? ' guess' : ''}">${sg(A.pct)}%<small>${A.status === 'unclear' ? 'best guess' : 'a month'}</small></span>` : ''}</button></div>`;
   }
   function lifts() {
     const E = S.M.exercises.filter(ex => ORDER.includes(ex.A.status)); if (!E.length) return '';
-    const on = E.filter(ex => measured(ex.A)), ax = on.length ? axis(on.map(ex => ex.A)) : 8;
-    return `<section class="card" aria-labelledby="li-t"><h2 id="li-t">Your lifts</h2>${on.length ? `<p class="sub">Change a month in estimated 1-rep max, over up to 10 weeks. Each bar is the 95% range, from −${ax}% to +${ax}%, with zero in the middle.</p>` : ''}
+    const on = E.filter(ex => measured(ex.A)), As = on.map(ex => ex.A), ax = on.length ? listAxis(As) : 8;
+    return `<section class="card" aria-labelledby="li-t"><h2 id="li-t">Your lifts</h2>${on.length ? `<p class="sub">Change a month in estimated 1-rep max, over up to 10 weeks. Each bar is the 95% range, from −${ax}% to +${ax}%, with zero in the middle.${axis(As) > ax ? ' Longer ranges are cut at the edge.' : ''}</p>` : ''}
       ${ORDER.map(k => [k, E.filter(ex => ex.A.status === k).sort((a, b) => measured(a.A) ? Math.abs(b.A.pct) - Math.abs(a.A.pct) : (a.A.need || 0) - (b.A.need || 0))]).filter(([, a]) => a.length).map(([k, a]) => `<h3 class="group-h">${dot(k)}${STATUS[k].label} <span class="dim">${a.length}</span></h3><div class="lifts">${a.map(ex => row(ex, ax)).join('')}</div>`).join('')}</section>`;
   }
 
@@ -91,6 +96,10 @@
     <p><b>Period:</b> the 10 weeks up to the last session of each lift. A break of more than 4 weeks starts again. A trend needs 4 sessions over at least 10 days.</p>
     <p><b>95% range:</b> the monthly change that fits your sessions, allowing for good and bad days. We say “yes” or “no” only when the whole range is on one side of zero and at least two of the three readings agree.</p>
     <p><b>Overall answer:</b> an average of your lifts, where steadier lifts count more. It needs two lifts with external weight.</p>
+    <h3>How much data it needs</h3>
+    <p>${NEEDS}</p>
+    <p><b>What helps most:</b> doing the same lifts week after week, with similar reps, and logging RPE in Hevy.</p>
+    <p><b>No calibration session is needed.</b> Each lift is only compared with itself, so if the formula reads a bit high or low for you, it does so in every session and the change stays about the same, as long as your reps are similar.</p>
     <h3>What Hevy doesn’t know</h3>
     <p>Sleep, food, injuries, technique and range of motion are not in the log. The app can say what changed, not why.</p>
     <h3>How often it is wrong</h3>
@@ -124,11 +133,29 @@
     up: 'Nothing is missing for this answer. More sessions will narrow the range.',
     down: 'Nothing is missing for this answer. Check the range again after a few more sessions.',
     steady: 'Nothing is missing for this answer, but a slow gain, around 1% a month, could still be hiding in the range.',
-    unclear: 'You have enough sessions, but the range is still too wide. More sessions will narrow it.'
+    unclear: 'You have enough sessions, but the range is still too wide. More sessions, with similar reps, will narrow it. Logging RPE in Hevy helps too.'
   };
+  /** The chart in three views, and the real sets of the chosen session under it (the last one, until another is tapped). */
+  function chartViews(ex, on, st) {
+    const kg = ex.unit === 'kg', u = S.unit, R = H.done(ex), w = app.clientWidth - pad(), C = window.TLCharts; if (!R.length) return '';
+    if (!S.pick || S.pick.id !== ex.id) S.pick = { id: ex.id, i: R.length - 1 };
+    const at = S.pick.i = Math.min(S.pick.i, R.length - 1), r = R[at], short = t => new Date(t * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const VIEWS = kg ? [['max', 'Est. 1RM'], ['sets', 'Sets'], ['vol', 'Volume']] : [['max', 'Best set'], ['sets', 'Sets'], ['vol', 'Total reps']];
+    const mark = o => { for (const p of o.points) { p.pick = R.indexOf(p.r); if (p.pick < 0) p.pick = null; p.on = p.r === r; } return o; };
+    const key = (c, t, k = '') => `<span><i${k && ` class="${k}"`} style="background:${c}"></i>${t}</span>`;
+    const [chart, keys] = S.chart === 'sets' ? [C.sets({ w, h: w < 760 ? 230 : 290, label: `${ex.name}: ${kg ? `weight in ${u} and reps` : 'reps'} of each set`, fmt: v => H.nf(v, 1), color: '#00D5FF', sel: at, groups: R.map(q => ({ label: short(q.t), sets: q.work.map(s => kg ? { y: H.toU(s.w, u), top: String(s.r) } : { y: s.r }) })) }), key('#00D5FF', kg ? `Each bar is a set: weight in ${u}, reps on top` : 'Each bar is a set, in reps', 'sq')]
+      : S.chart === 'vol' ? [C.time(mark(H.volumeChart(ex, u, w))), key('#E6F1F8', kg ? `Weight × reps, all sets added up, in ${u}. It shows work done, not strength` : 'Reps of all sets added up. It shows work done, not strength')]
+        : [C.time(mark(H.liftChart(ex, u, w))), key('#E6F1F8', kg ? `Best set of each session, estimated 1-rep max in ${u}` : 'Best set of each session, in reps') + (on ? key(st.c, 'Trend', 'ln') + `<span><i class="sq" style="background:${st.c};opacity:.35"></i>95% range of the trend</span>` : '')];
+    const facts = [kg && r.y != null ? `Estimated 1-rep max ${H.fW(r.y, u)}` : '', kg ? `Volume ${H.nf(H.toU(H.volume(r, ex), u), 0)} ${u}` : `${H.volume(r, ex)} reps in total`].filter(Boolean).join(' · ');
+    return `<div class="chips views" role="group" aria-label="What the chart shows">${VIEWS.map(([k, l]) => `<button type="button" class="chip${S.chart === k ? ' on' : ''}" aria-pressed="${S.chart === k}" data-chart="${k}">${l}</button>`).join('')}</div>
+      ${chart}<div class="keys">${keys}</div>
+      <section class="sess" aria-live="polite"><button type="button" class="icon" data-step="${at - 1}" data-dir="-1" aria-label="Earlier session"${at ? '' : ' disabled'}>‹</button>
+        <div><p class="when">${date(r.t)}${at === R.length - 1 ? ' <span>Last session</span>' : ''}</p><ol>${r.work.map(s => `<li>${esc(H.setText(s, u))}</li>`).join('')}</ol><p class="small dim">${facts}</p></div>
+        <button type="button" class="icon" data-step="${at + 1}" data-dir="1" aria-label="Later session"${at < R.length - 1 ? '' : ' disabled'}>›</button></section>`;
+  }
   function liftScreen(ex) {
     const A = ex.A, on = measured(A), st = STATUS[A.status], kg = ex.unit === 'kg', what = kg ? 'Estimated 1-rep max' : 'Reps', plan = TL.nextPlan(ex, S.M, S.unit), ax = on ? axis(A.metrics.concat(A)) : 8, P = x => (x + ax) / (2 * ax) * 100;
-    const answer = on ? `<p class="est"><b style="color:${st.c}">${sg(A.pct)}% a month</b> <span>${range(A)}</span></p>${H.rangeBar(A.lo, A.hi, A.pct, st.c, ax)}
+    const answer = on ? `${est(A, A.status, 'No clear direction yet')}${H.rangeBar(A.lo, A.hi, A.pct, st.c, ax)}
         <p class="def">${what}. Based on ${plural(A.win.length, 'session')} between ${date(A.win[0].t)} and ${date(A.last.t)}.</p>`
       : `<p class="lead">${missing(ex)}${A.status === 'early' && A.change != null ? ` So far, the last session is ${sg(A.change)}% versus the first, ${A.beyondNoise ? 'more than' : 'inside'} the normal swing between days.` : ''}</p>`;
     const bar = x => { const c = STATUS[x.call || A.status].c; return `<div class="tr" aria-hidden="true"><em></em><i style="left:${P(x.lo)}%;width:${Math.max(1.5, P(x.hi) - P(x.lo))}%;background:${c}"></i><b style="left:${P(x.pct)}%;background:${c}"></b></div>`; };
@@ -137,9 +164,8 @@
     return `<button type="button" class="back" data-go="answer">‹ All lifts</button>
       <div class="dh"><div><h1 tabindex="-1">${esc(ex.name)}</h1></div>${S.demo ? '<span class="demo-pill">DEMO DATA</span>' : ''}<span class="pill" style="color:${st.c};border-color:${st.c}">${st.label}</span></div>
       <div class="lift-a">${answer}</div>
-      ${window.TLCharts.time(H.liftChart(ex, S.unit, app.clientWidth - pad()))}
-      <div class="keys"><span><i style="background:#E6F1F8"></i>${kg ? `Best set of each session, estimated 1-rep max in ${S.unit}` : 'Best set of each session, in reps'}</span>${on ? `<span><i class="ln" style="background:${st.c}"></i>Trend</span><span><i class="sq" style="background:${st.c};opacity:.35"></i>95% range of the trend</span>` : ''}</div>
-      <div class="two">${three}<div>${on ? `<section class="card"><h2>What would make this answer better</h2><p class="sub">${A.status !== 'mixed' ? BETTER[A.status] : A.metrics.some(x => x.call === 'up') && A.metrics.some(x => x.call === 'down') ? 'The readings contradict each other: some clearly go up and others clearly go down. More sessions, with a similar number and weight of sets, can settle it.' : 'At least two of the three readings have to show the change clearly, and here they don’t. More sessions can settle it.'}</p></section>` : ''}${target}</div></div>`;
+      ${chartViews(ex, on, st)}
+      <div class="two">${three}<div>${on ? `<section class="card"><h2>What would make this answer better</h2><p class="sub">${A.status === 'unclear' && A.last.t - A.win[0].t < 28 ? `This is a short history: ${plural(A.win.length, 'session')} in ${A.last.t - A.win[0].t} days. Over so few days, one good or bad session looks like a huge monthly change. Keep doing this lift for a few more weeks, with similar reps.` : A.status !== 'mixed' ? BETTER[A.status] : A.metrics.some(x => x.call === 'up') && A.metrics.some(x => x.call === 'down') ? 'The readings contradict each other: some clearly go up and others clearly go down. More sessions, with a similar number and weight of sets, can settle it.' : 'At least two of the three readings have to show the change clearly, and here they don’t. More sessions can settle it.'}</p></section>` : ''}${target}</div></div>`;
   }
   const pad = () => { const c = getComputedStyle(app); return parseFloat(c.paddingLeft) + parseFloat(c.paddingRight); };
 
@@ -170,6 +196,7 @@
       <p class="lead">Connect Hevy and get an honest answer: which lifts are really going up, which are just noise, and what to do next.</p>
       <div class="ctas"><button type="button" class="btn pri" data-connect${ready ? '' : ' disabled'}>Connect Hevy</button><button type="button" class="btn ${ready ? 'sec' : 'pri'}" data-demo>Try the demo</button></div>
       ${ready ? '' : '<p class="fine">Connecting Hevy isn’t switched on yet. The demo shows the whole app with made-up workouts.</p>'}
+      <p class="needs">${NEEDS}</p>
       <p class="fine">Read-only. We ask for your workouts and the exercise library, to estimate your strength trend. They go from Hevy to this browser and nowhere else. A small service handles the sign-in and never sees your workouts. <a href="privacy.html">Privacy</a></p></div>
       <div class="land-fig">${F.fig('front', {})}</div></div>`;
   }
@@ -223,10 +250,12 @@
     $('.top-r').insertAdjacentHTML('beforeend', `<div class="menu"><button type="button" data-how>How this works</button><a href="privacy.html">Privacy</a>${S.M && S.demo ? '<button type="button" data-leave>Leave the demo</button>' : S.M ? '<button type="button" class="danger" data-off>Disconnect &amp; delete local data</button>' : ''}</div>`); $('[data-menu]').setAttribute('aria-expanded', 'true');
   }
   document.addEventListener('click', e => {
-    const b = e.target.closest('button,[data-muscle]'), d = b ? b.dataset : {}; if ('menu' in d) return menu(); if ($('.menu')) menu();
+    const b = e.target.closest('button,[data-muscle],[data-step]'), d = b ? b.dataset : {}; if ('menu' in d) return menu(); if ($('.menu')) menu();
     if (!b) { if (e.target === sheet) close(); return; }
     if (d.unit) { S.unit = d.unit; try { localStorage.setItem('tl_prefs', JSON.stringify({ ...prefs, unit: S.unit })); } catch (x) { } if (S.M) draw(); }
     else if (d.view) { S.view = d.view; draw(); $(`[data-view="${d.view}"]`).focus({ preventScroll: true }); }
+    else if (d.chart) { S.chart = d.chart; draw(); $(`[data-chart="${d.chart}"]`).focus({ preventScroll: true }); }
+    else if (d.step) { S.pick.i = +d.step; draw(); if (d.dir) { const n = $(`.sess [data-dir="${d.dir}"]`), t = n.disabled ? $(`.sess [data-dir="${-d.dir}"]`) : n; t.focus({ preventScroll: true }); } }
     else if (d.muscle) muscleSheet(d.muscle);
     else if (d.lift) { close(); scroll.answer = shown === 'answer' ? window.scrollY : scroll.answer; go('lift-' + encodeURIComponent(d.lift)); }
     else if (d.next) { S.title = d.next; go('next'); }

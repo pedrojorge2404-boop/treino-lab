@@ -288,3 +288,13 @@ h1:focus { outline: none; }
 .dh .demo-pill { margin: 0; align-self: center; } .dh .pill { align-self: center; }
 .menu { top: 50px; }
 @media (max-width: 760px) { .bar { background: rgba(2,6,10,.98); } .dh { justify-content: flex-start; } .dh > div:first-child { flex-basis: 100%; } }
+/* lift: chart views and the sets of one session */
+.views { margin: 4px 0 8px; } .pick { cursor: pointer; }
+.sess { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 14px; align-items: center; max-width: 620px; margin: -6px 0 30px; padding: 12px 0; border: solid var(--line); border-width: 1px 0; }
+.sess .icon { font-size: 22px; } .sess .icon:disabled { opacity: .3; cursor: default; }
+.sess p { margin: 0; } .sess .when { font-size: 14px; color: var(--tx2); } .sess .when span { color: var(--tx3); margin-left: 8px; }
+.sess ol { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 4px 0; padding: 0; font-size: 18px; font-weight: 650; }
+.sess li { white-space: nowrap; color: var(--tx); }
+.est.guess { font-size: 15px; } .est.guess b { display: block; margin-bottom: 2px; }
+.lift .pct.guess { color: var(--tx3); font-weight: 500; font-size: 16px; }
+.needs { font-size: 14.5px; color: var(--tx2); max-width: 560px; margin-top: 18px; padding-left: 12px; border-left: 2px solid var(--cyan); }

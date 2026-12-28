@@ -56,11 +56,25 @@
     return null;
   }
 
+  /* ---------- what was really done: sessions of one lift with their work sets (warm-ups are already out) ---------- */
+  const done = ex => ex.recs.filter(r => r.work.length);
+  const fS = (kg, unit) => nf(toU(kg, unit), unit === 'lb' ? 1 : 2); // the exact weight: 41.25 kg stays 41.25
+  const setText = (s, unit) => (s.w > 0 ? `${fS(s.w, unit)} ${unit} × ${s.r}` : plural(s.r, 'rep')) + (s.type === 'dropset' ? ' (drop set)' : '');
+  /** Weight × reps over all work sets, in kg. For lifts logged with reps only: the total reps. */
+  const volume = (r, ex) => TL.sum(r.work.map(s => ex.unit === 'kg' ? s.w * s.r : s.r));
+
+  /** Options for TLCharts.time: volume per session, over the whole history. */
+  function volumeChart(ex, unit, w) {
+    const kg = ex.unit === 'kg', P = done(ex).map(r => ({ t: r.t, y: kg ? toU(volume(r, ex), unit) : volume(r, ex), r })), br = [];
+    for (let i = 1; i < P.length; i++) if (P[i].t - P[i - 1].t > TL.CFG.gapDays) br.push([P[i - 1].t, P[i].t]);
+    return { w, h: w < 760 ? 230 : 290, zero: true, label: `${ex.name}: ${kg ? 'volume in ' + unit : 'total reps'} per session`, fmt: v => nf(v, 0), points: P.map(p => ({ t: p.t, y: p.y, r: p.r, tip: nf(p.y, 0) })), line: P, lineC: '#8FB4C4', gap: TL.CFG.gapDays, breaks: br };
+  }
+
   /** Options for TLCharts.time: the history of one lift, its trend and the 95% range of the trend (all three pass through the middle of the window). */
   function liftChart(ex, unit, w) {
     const A = ex.A, kg = ex.unit === 'kg', Y = y => kg ? toU(y, unit) : y, P = A.pts, br = [];
     for (let i = 1; i < P.length; i++) if (P[i].t - P[i - 1].t > TL.CFG.gapDays) br.push([P[i - 1].t, P[i].t]);
-    const o = { w, h: w < 760 ? 230 : 290, label: `${ex.name}: ${kg ? 'estimated 1RM in ' + unit : 'reps'} per session`, fmt: v => nf(v, 1), points: P.map(p => ({ t: p.t, y: Y(p.y), tip: nf(Y(p.y), 1) })), line: P.map(p => ({ t: p.t, y: Y(p.y) })), lineC: '#8FB4C4', gap: TL.CFG.gapDays, breaks: br, trendC: STATUS[A.status].c };
+    const o = { w, h: w < 760 ? 230 : 290, label: `${ex.name}: ${kg ? 'estimated 1RM in ' + unit : 'reps'} per session`, fmt: v => nf(v, 1), points: P.map(p => ({ t: p.t, y: Y(p.y), r: p.r, tip: nf(Y(p.y), 1) })), line: P.map(p => ({ t: p.t, y: Y(p.y) })), lineC: '#8FB4C4', gap: TL.CFG.gapDays, breaks: br, trendC: STATUS[A.status].c };
     if (A.pct != null && A.status !== 'inactive') {
       const tm = TL.median(A.win.map(p => p.t)), ym = TL.median(A.win.map(p => p.y)), t0 = A.win[0].t, t1 = A.win[A.win.length - 1].t, at = (t, pct) => Y(ym * (1 + pct / 100 * (t - tm) / 30));
       o.trend = [t0, t1].map(t => ({ t, y: at(t, A.pct) }));
@@ -69,6 +83,6 @@
     return o;
   }
 
-  const api = { esc, STATUS, toU, nf, fW, sg, plural, defaultUnit, rangeBar, verdict, targetText, nextAction, liftChart };
+  const api = { esc, STATUS, toU, nf, fW, sg, plural, defaultUnit, rangeBar, verdict, targetText, nextAction, liftChart, volumeChart, volume, done, setText, fS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TLHelpers = api;
 })(typeof window !== 'undefined' ? window : globalThis);

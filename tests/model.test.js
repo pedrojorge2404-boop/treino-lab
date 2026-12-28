@@ -51,4 +51,9 @@ ok(/^Start with Overhead Press/.test(H.nextAction(M, 'kg').title), 'the action s
 ok(H.defaultUnit('en-US') === 'lb' && H.defaultUnit('pt-PT') === 'kg', 'default unit');
 const lc = H.liftChart(by('Bench Press (Barbell)'), 'lb', 390); ok(lc.band.every(p => p.lo <= p.hi) && lc.trend[1].y > lc.trend[0].y, 'chart: trend and range');
 
+// the real sets of a session: warm-ups out, exact weights, volume
+const real = log([{ id: 'smith', sets: [[[20, 10, 'warmup'], [50, 11], [45, 10], [41.25, 12, 'dropset']]] }], { smith: T('smith', 'weight_reps', 'chest') }).exercises[0], rs = H.done(real)[0];
+ok(rs.work.map(s => H.setText(s, 'kg')).join(' | ') === '50 kg × 11 | 45 kg × 10 | 41.25 kg × 12 (drop set)', 'sets as logged'); ok(H.volume(rs, real) === 1495, 'volume without the warm-up');
+ok(H.volumeChart(real, 'kg', 390).points[0].y === 1495 && H.setText({ w: 0, r: 9 }, 'kg') === '9 reps', 'volume chart, and sets with reps only');
+
 console.log(`ok: ${n} checks passed`);
