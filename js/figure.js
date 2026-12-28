@@ -68,5 +68,8 @@
   // Without the picture, the muscle outlines are drawn instead. (Image errors don't bubble, so listen on the way down; inline handlers are blocked by the page's security policy.)
   if (root.document) root.document.addEventListener('error', e => { const f = e.target.parentNode; if (e.target.tagName === 'IMG' && f && f.classList.contains('fig')) f.classList.add('no-img'); }, true);
 
-  root.TLFigure = { fig, pair, spot, W, H };
+  /** The muscles drawn on one side. */
+  const side = view => [...new Set(SHAPES[view].map(s => s[0]))];
+
+  root.TLFigure = { fig, pair, spot, side, W, H };
 })(window);
