@@ -9,6 +9,6 @@
   "observability": { "enabled": false }, // the privacy page promises no logs
   "vars": {
     "ALLOWED_ORIGIN": "https://pedrojorge2404-boop.github.io",
-    "HEVY_CLIENT_ID": "" // same public id as js/config.js
+    "HEVY_CLIENT_ID": "16f2a4c7872bdfcc2789b3c0942c4206" // same public id as js/config.js
   }
 }
